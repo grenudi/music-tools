@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Directory.Build.targets — solution-wide MSBuild targets.
+
+    Imported automatically AFTER every project's own targets, so this is the
+    right place to add hooks that run after the project has configured itself.
+
+    Currently empty — placeholder so it is straightforward to add solution-
+    wide targets (e.g. a Lint target, a GenerateChangelog target) later
+    without touching individual .csproj files.
+
+    Reference: https://learn.microsoft.com/en-us/visualstudio/msbuild/customize-by-directory
+  -->
+</Project>

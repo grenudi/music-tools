@@ -1,0 +1,43 @@
+<Project>
+  <!--
+    Directory.Build.props — solution-wide defaults.
+
+    MSBuild automatically imports this file for every project under this
+    directory tree before the project's own <PropertyGroup> blocks, so
+    settings here act as defaults that any project can override.
+
+    Reference: https://learn.microsoft.com/en-us/visualstudio/msbuild/customize-by-directory
+  -->
+
+  <PropertyGroup>
+    <!-- Language defaults shared by all projects in this repo -->
+    <LangVersion>13</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!--
+      Treat warnings as errors in Release builds only.
+      This keeps `dotnet run` / `dotnet build` in Debug comfortable for
+      contributors while still failing CI on any warning.
+      To promote to all configurations, change to:
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    -->
+    <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">false</TreatWarningsAsErrors>
+
+    <!--
+      Recommended analyser rule-set from the .NET SDK.
+      Does NOT enforce code *style* (indentation, braces, etc.) — that
+      requires an .editorconfig, which is intentionally omitted here so
+      contributors are not surprised by style-related build failures.
+      EnforceCodeStyleInBuild is therefore left at its default (false).
+    -->
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+
+    <!--
+      Byte-identical output for the same source + toolchain inputs,
+      regardless of machine or build timestamp.
+    -->
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>

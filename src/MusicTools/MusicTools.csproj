@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Project-specific settings only.
+    Solution-wide defaults (LangVersion, Nullable, TreatWarningsAsErrors, etc.)
+    come from /Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>music-tools</AssemblyName>
+    <RootNamespace>MusicTools</RootNamespace>
+
+    <!-- Native AOT — active only during `dotnet publish`.
+         Regular `dotnet build` / `dotnet run` use the JIT. -->
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <StripSymbols>true</StripSymbols>
+    <TrimmerRootDescriptor>TrimmerRoots.xml</TrimmerRootDescriptor>
+
+    <!-- Reduce binary size -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseNativeHttpHandler>false</UseNativeHttpHandler>
+
+    <!-- Default version for `dotnet run`; stamped at publish by build.sh -->
+    <Version>0.0.0-local</Version>
+    <AssemblyVersion>0.0.0.0</AssemblyVersion>
+
+    <Authors>music-tools contributors</Authors>
+    <Description>Convert FLAC/DSD to MP3 V0 and populate metadata via AcousticID + MusicBrainz</Description>
+    <RepositoryUrl>https://github.com/your-org/music-tools</RepositoryUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      TagLibSharp — pure managed tag reading/writing for MP3, FLAC, Opus, and more.
+      Replaces ffprobe and ffmpeg stream-copy entirely for all tag I/O.
+
+      AOT note: TagLibSharp uses codec detection via generic constraints which .NET 9
+      resolves statically. TrimmerRoots.xml preserves the codec types the linker
+      cannot see through.
+    -->
+    <PackageReference Include="TagLibSharp" Version="2.3.0"/>
+
+    <!--
+      Microsoft.Extensions.DependencyInjection — the standard .NET DI container.
+      AOT-compatible for constructor injection with concrete types (no reflection-
+      based service location or open generics needed here).
+    -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0"/>
+
+    <!-- Dev-time only analyser — excluded from published output -->
+    <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="9.*">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>

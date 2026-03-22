@@ -1,0 +1,35 @@
+<linker>
+  <!--
+    Preserve BCL and NuGet types that the AOT trimmer cannot see through
+    because they are referenced via interfaces, generic constraints, or
+    reflection inside third-party libraries.
+  -->
+
+  <!-- HttpClient internals: DecompressionMethods lives in System.Net.Primitives -->
+  <assembly fullname="System.Net.Http">
+    <type fullname="System.Net.Http.HttpClientHandler" preserve="all"/>
+    <type fullname="System.Net.Http.HttpClient" preserve="all"/>
+  </assembly>
+  <assembly fullname="System.Net.Primitives">
+    <type fullname="System.Net.DecompressionMethods" preserve="all"/>
+  </assembly>
+
+  <!--
+    TagLibSharp uses codec detection via generic constraints and a small
+    amount of reflection to locate format-specific tag readers/writers.
+    Preserving the assembly prevents the trimmer from removing codecs
+    that are only instantiated at runtime based on file extension.
+  -->
+  <assembly fullname="TagLibSharp" preserve="all"/>
+
+  <!--
+    Microsoft.Extensions.DependencyInjection: constructor injection for
+    concrete types works without reflection in AOT, but the container's
+    internal service descriptor resolution touches a few generic helpers.
+  -->
+  <assembly fullname="Microsoft.Extensions.DependencyInjection"
+            preserve="all"/>
+  <assembly fullname="Microsoft.Extensions.DependencyInjection.Abstractions"
+            preserve="all"/>
+
+</linker>

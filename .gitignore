@@ -1,0 +1,25 @@
+# .NET artifacts
+bin/
+obj/
+dist/
+*.user
+.vs/
+.vscode/
+.idea/
+
+# devenv
+.devenv/
+.devenv.flake.nix
+.direnv/
+.tools/
+
+# NuGet
+*.nupkg
+nuget.config
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs / temp
+*.log

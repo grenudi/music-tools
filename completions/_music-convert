@@ -1,0 +1,32 @@
+#compdef music-tools
+# Zsh completion for music-tools
+# Add to fpath:  fpath+=("/path/to/music-tools/completions")
+
+_music_tools() {
+    local -a opts
+    local -a templates
+    templates=(
+        '"{track}. {artist} - {title}"'
+        '"{artist} - {title} ({year})"'
+        '"{track}. {title}"'
+        '"{artist} - {title}"'
+        '"{track}. {artist} - {title} ({year})"'
+    )
+
+    opts=(
+        '(-i --input)'{-i,--input}'[Root folder to scan]:directory:_files -/'
+        '(-m --populate-metadata)'{-m,--populate-metadata}'[Populate tags via AcousticID + MusicBrainz]'
+        '--tag-opus[Also tag existing .opus files (needs -m)]'
+        '(-k --acoustid-key)'{-k,--acoustid-key}'[AcousticID API key]:api_key: '
+        '(-n --dry-run)'{-n,--dry-run}'[Preview without modifying files]'
+        '(-p --parallel)'{-p,--parallel}'[Parallel ffmpeg jobs]:count:(1 2 4 8 16)'
+        '--keep-originals[Keep source FLAC/DSD after conversion]'
+        '--skip-conversion[Skip FLAC/DSD→MP3 step]'
+        '(-r --rename-template)'{-r,--rename-template}'[Rename template]:template:'"(${templates[*]})"
+        '--rename-only[Rename using existing tags (no conversion/network)]'
+        '(-h --help)'{-h,--help}'[Show help]'
+    )
+    _arguments -s -S $opts
+}
+
+_music_tools "$@"

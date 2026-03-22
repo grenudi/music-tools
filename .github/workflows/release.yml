@@ -1,0 +1,189 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without 'v' prefix (e.g. 1.2.3)"
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO:                 "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT:   "true"
+
+# ── Derive version ─────────────────────────────────────────────────────────────
+# Tags:  refs/tags/v1.2.3  → "1.2.3"
+# Manual input:             → the supplied value
+# Fallback:                 → "0.0.0-dev"
+
+jobs:
+  build:
+    name: Build (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid:       linux-x64
+            os:        ubuntu-24.04
+
+          - rid:       linux-arm64
+            os:        ubuntu-24.04
+            cross_pkg: gcc-aarch64-linux-gnu
+
+          - rid:       win-x64
+            os:        windows-2022
+
+          - rid:       osx-x64
+            os:        macos-13       # Intel GitHub runner
+
+          - rid:       osx-arm64
+            os:        macos-14       # Apple Silicon GitHub runner
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0             # needed for git describe in version stamp
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Install cross-compile toolchain (linux-arm64 only)
+        if: matrix.cross_pkg != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ${{ matrix.cross_pkg }}
+
+      # ── Derive version string ────────────────────────────────────────────────
+      - name: Set version
+        id: ver
+        shell: bash
+        run: |
+          if [[ -n "${{ github.event.inputs.version }}" ]]; then
+            VER="${{ github.event.inputs.version }}"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF#refs/tags/v}"
+          else
+            VER=$(git describe --tags --always --dirty 2>/dev/null | sed 's/^v//')
+            VER="${VER:-0.0.0-dev}"
+          fi
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          # Numeric prefix only for AssemblyVersion (strips pre-release suffix)
+          echo "ver_numeric=${VER%%[-+]*}" >> "$GITHUB_OUTPUT"
+
+      # ── Publish via profile ──────────────────────────────────────────────────
+      # All MSBuild settings (RuntimeIdentifier, SelfContained, PublishAot,
+      # PublishDir, etc.) come from the .pubxml profile file.
+      # Only the version is injected here because it is git-derived.
+      - name: Publish (${{ matrix.rid }})
+        shell: bash
+        run: |
+          dotnet publish MusicTools.sln \
+            --configuration Release \
+            -p:PublishProfile=${{ matrix.rid }} \
+            -p:Version="${{ steps.ver.outputs.ver }}" \
+            -p:AssemblyVersion="${{ steps.ver.outputs.ver_numeric }}.0"
+
+      # ── Package ──────────────────────────────────────────────────────────────
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          BIN="dist/music-tools-${{ matrix.rid }}"
+          # Profile writes binary as "music-tools" into dist/publish-<rid>/
+          mv "dist/publish-${{ matrix.rid }}/music-tools" "$BIN"
+          rm -rf "dist/publish-${{ matrix.rid }}"
+          chmod +x "$BIN"
+
+          VER="${{ steps.ver.outputs.ver }}"
+          ARCHIVE="dist/music-tools-${{ matrix.rid }}-${VER}.tar.gz"
+          tar -czf "$ARCHIVE" -C dist "$(basename $BIN)" -C "$PWD" README.md
+          sha256sum "$ARCHIVE" > "${ARCHIVE}.sha256"
+          echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $rid = "${{ matrix.rid }}"
+          $ver = "${{ steps.ver.outputs.ver }}"
+          $src = "dist\publish-$rid\music-tools.exe"
+          $bin = "dist\music-tools-$rid.exe"
+          Move-Item $src $bin
+          Remove-Item -Recurse -Force "dist\publish-$rid"
+
+          $archive = "dist\music-tools-$rid-$ver.zip"
+          Compress-Archive -Path $bin, README.md -DestinationPath $archive
+
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path $archive -Leaf)" |
+              Out-File -FilePath "$archive.sha256" -Encoding ascii
+          "ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: |
+            ${{ env.ARCHIVE }}
+            ${{ env.ARCHIVE }}.sha256
+
+  # ── Create GitHub Release ────────────────────────────────────────────────────
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path:           release-assets
+          merge-multiple: true
+
+      - name: Merge SHA-256 files
+        run: |
+          cd release-assets
+          cat *.sha256 > SHA256SUMS
+          rm -f *.sha256
+
+      - name: Set version for release notes
+        id: ver
+        run: |
+          VER="${GITHUB_REF#refs/tags/v}"
+          echo "ver=${VER:-unknown}" >> "$GITHUB_OUTPUT"
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name:   ${{ github.ref_name }}
+          name:       "music-tools ${{ github.ref_name }}"
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files:      release-assets/*
+          body: |
+            ## music-tools ${{ github.ref_name }}
+
+            | Platform            | Archive                                                              |
+            |---------------------|----------------------------------------------------------------------|
+            | Linux x64           | `music-tools-linux-x64-${{ steps.ver.outputs.ver }}.tar.gz`         |
+            | Linux arm64         | `music-tools-linux-arm64-${{ steps.ver.outputs.ver }}.tar.gz`       |
+            | Windows x64         | `music-tools-win-x64-${{ steps.ver.outputs.ver }}.zip`              |
+            | macOS Intel         | `music-tools-osx-x64-${{ steps.ver.outputs.ver }}.tar.gz`           |
+            | macOS Apple Silicon | `music-tools-osx-arm64-${{ steps.ver.outputs.ver }}.tar.gz`         |
+
+            Verify downloads: `sha256sum --check SHA256SUMS`
+
+            ### Runtime requirements
+            - **ffmpeg** (with `libmp3lame`) — conversion  
+            - **fpcalc** (chromaprint) — metadata fingerprinting (`--populate-metadata`)  
+            - **ffprobe** (ships with ffmpeg) — tag reading (`--rename-only`)
