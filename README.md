@@ -285,6 +285,6 @@ Source files are deleted only after: exit code 0 **and** output exists **and** o
 
 ---
 
-## License
+## Licence
 
-MIT
+[0BSD](LICENSE).
